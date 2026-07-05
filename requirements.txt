@@ -2,7 +2,8 @@ anthropic>=0.40,<1
 pyyaml>=6.0
 python-dotenv>=1.0
 
-# /kit shared components (monorepo path installs — run pip from this app dir).
-# Vendored copies replace these at deploy time, same pattern as P1/P2.
--e ../../../kit/py/logger
--e ../../../kit/py/claude
+# /kit shared components, vendored into ./vendor so this app runs standalone.
+# Canonical source lives at /kit/py in the private monorepo; re-sync on change.
+# Kept non-editable so installs are reproducible.
+./vendor/kit-logger
+./vendor/kit-claude
