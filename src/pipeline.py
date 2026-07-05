@@ -18,15 +18,19 @@ def run_once(cfg: ExtractionConfig, settle_seconds: float = 0.0) -> dict:
     inbox.mkdir(parents=True, exist_ok=True)
     columns = extraction_config.csv_columns(cfg)
     ledger = csv_out.load_ledger(settings.output_csv(), columns)
+    csv_out.check_header(
+        settings.review_csv(), extraction_config.review_columns(cfg), "review sheet"
+    )
 
-    summary = {"processed": 0, "failed": 0, "duplicates": 0, "cost_usd": 0.0}
+    summary = {"processed": 0, "failed": 0, "duplicates": 0, "flagged": 0, "cost_usd": 0.0}
     for path in sorted(inbox.iterdir()):
         if path.is_dir() or path.name.startswith(".") or path.name == ".gitkeep":
             continue
         if settle_seconds and time.time() - path.stat().st_mtime < settle_seconds:
             continue  # possibly still being copied in; next poll gets it
-        outcome_key, cost = _process_file(path, cfg, columns, ledger)
+        outcome_key, cost, flagged = _process_file(path, cfg, columns, ledger)
         summary[outcome_key] += 1
+        summary["flagged"] += 1 if flagged else 0
         summary["cost_usd"] += cost or 0.0
 
     audit("run_complete", **{k: round(v, 4) if k == "cost_usd" else v for k, v in summary.items()})
@@ -35,7 +39,7 @@ def run_once(cfg: ExtractionConfig, settle_seconds: float = 0.0) -> dict:
 
 def _process_file(
     path: Path, cfg: ExtractionConfig, columns: list[str], ledger: set[str]
-) -> tuple[str, float | None]:
+) -> tuple[str, float | None, bool]:
     size = path.stat().st_size
     audit("received", file=path.name, bytes=size)
 
@@ -52,7 +56,7 @@ def _process_file(
     if sha256 in ledger:
         dest = filer.move(path, settings.archive_dir() / "duplicates")
         audit("duplicate_skipped", file=path.name, sha256=sha256, parked_at=str(dest))
-        return "duplicates", None
+        return "duplicates", None, False
 
     try:
         extraction = extractor.extract(path, cfg)
@@ -88,12 +92,30 @@ def _process_file(
     ledger.add(sha256)
     audit("row_written", file=path.name, sha256=sha256)
 
+    # Confidence flags: any field the model was not sure about goes in front
+    # of a human via the review sheet. The row still lands in records.csv —
+    # flagged means "check me", not "hide me".
+    flagged = [
+        n for n, c in extraction.confidences.items() if c < cfg.confidence_threshold
+    ]
+    if flagged:
+        review_row = dict(row, flagged_fields=";".join(flagged))
+        csv_out.append_row(
+            settings.review_csv(), extraction_config.review_columns(cfg), review_row
+        )
+        audit(
+            "row_flagged", file=path.name, sha256=sha256,
+            flagged_fields=flagged, threshold=cfg.confidence_threshold,
+        )
+
     shutil.move(str(path), str(dest))
     audit("archived", file=path.name, archived_as=row["archived_as"])
-    return "processed", extraction.cost_usd
+    return "processed", extraction.cost_usd, bool(flagged)
 
 
-def _fail(path: Path, reason: str, cost: float | None = None) -> tuple[str, float | None]:
+def _fail(
+    path: Path, reason: str, cost: float | None = None
+) -> tuple[str, float | None, bool]:
     dest = filer.move(path, settings.failed_dir())
     audit_error("failed", file=path.name, reason=reason, moved_to=str(dest))
-    return "failed", cost
+    return "failed", cost, False

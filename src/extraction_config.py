@@ -28,6 +28,7 @@ class ExtractionConfig:
     categories: list[str] = field(default_factory=list)
     date_format: str = "YYYY-MM-DD"
     amount_decimal_places: int = 2
+    confidence_threshold: float = 0.7  # fields below this flag the row for review
 
 
 def load(path: Path) -> ExtractionConfig:
@@ -52,12 +53,17 @@ def load(path: Path) -> ExtractionConfig:
         raise ValueError(f"{path}: a category field exists but 'categories' is empty")
 
     formats = raw.get("formats") or {}
+    review = raw.get("review") or {}
+    threshold = float(review.get("confidence_threshold", 0.7))
+    if not 0.0 <= threshold <= 1.0:
+        raise ValueError(f"{path}: review.confidence_threshold must be between 0 and 1")
     return ExtractionConfig(
         business_context=str(raw.get("business_context", "")).strip(),
         fields=fields,
         categories=categories,
         date_format=str(formats.get("date", "YYYY-MM-DD")),
         amount_decimal_places=int(formats.get("amount_decimal_places", 2)),
+        confidence_threshold=threshold,
     )
 
 
@@ -126,3 +132,9 @@ def csv_columns(cfg: ExtractionConfig) -> list[str]:
         + [f"{n}_confidence" for n in names]
         + ["source_file", "archived_as", "sha256", "processed_at"]
     )
+
+
+def review_columns(cfg: ExtractionConfig) -> list[str]:
+    # records.csv layout stays untouched (M1's no-breaking-migration promise);
+    # the review sheet is the same row plus what needs a human's eyes.
+    return csv_columns(cfg) + ["flagged_fields"]

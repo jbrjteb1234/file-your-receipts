@@ -45,3 +45,9 @@ categories:
 formats:
   date: YYYY-MM-DD          # ISO 8601 — what lands in the CSV and filenames
   amount_decimal_places: 2  # plain decimals, no currency symbols
+
+review:
+  # Any field extracted with confidence below this is flagged: the row still
+  # lands in records.csv, and a copy goes to output/review.csv naming the
+  # doubtful fields. Raise for stricter checking, lower for fewer flags.
+  confidence_threshold: 0.7

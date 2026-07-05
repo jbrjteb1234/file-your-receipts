@@ -49,9 +49,50 @@ def samples_dir() -> Path:
     return APP_DIR / "samples"
 
 
+def summaries_dir() -> Path:
+    return _path("SUMMARIES_DIR", "output/summaries")
+
+
+def review_csv() -> Path:
+    return _path("REVIEW_CSV", "output/review.csv")
+
+
+def email_ledger() -> Path:
+    return _path("EMAIL_LEDGER", "output/email_ledger.json")
+
+
 def max_file_mb() -> float:
     return float(os.environ.get("MAX_FILE_MB", "15"))
 
 
+def imap_host() -> str:
+    return os.environ.get("IMAP_HOST", "")
+
+
+def imap_port() -> int:
+    return int(os.environ.get("IMAP_PORT", "993"))
+
+
+def imap_user() -> str:
+    return os.environ.get("IMAP_USER", "")
+
+
+def imap_password() -> str:
+    return os.environ.get("IMAP_PASSWORD", "")
+
+
+def imap_folder() -> str:
+    return os.environ.get("IMAP_FOLDER", "INBOX")
+
+
+def pipeline_email() -> str:
+    return os.environ.get("PIPELINE_EMAIL", "")
+
+
 def missing() -> list[str]:
     return [name for name in ["ANTHROPIC_API_KEY"] if not os.environ.get(name)]
+
+
+def missing_email() -> list[str]:
+    required = ["IMAP_HOST", "IMAP_USER", "IMAP_PASSWORD", "PIPELINE_EMAIL"]
+    return [name for name in required if not os.environ.get(name)]

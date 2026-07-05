@@ -39,6 +39,30 @@ def load_ledger(csv_path: Path, columns: list[str]) -> set[str]:
         return {row["sha256"] for row in reader if row.get("sha256")}
 
 
+def check_header(csv_path: Path, columns: list[str], what: str) -> None:
+    """Same refusal as load_ledger, for CSVs that don't feed the ledger."""
+    if not csv_path.exists():
+        return
+    with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
+        fieldnames = csv.DictReader(f).fieldnames
+    if fieldnames is not None and list(fieldnames) != columns:
+        raise SystemExit(
+            f"{csv_path} ({what}) has columns {fieldnames} but the current "
+            f"config expects {columns}. The extraction fields have changed "
+            "- move or rename the old CSV, then re-run."
+        )
+
+
+def _defuse(value: Any) -> Any:
+    """Excel evaluates cells starting with = + - @ (or tab/CR) as formulas.
+    Extracted text now arrives from a semi-public email address, so any such
+    string gets a leading apostrophe (Excel's own escape). Decimals/None pass
+    through untouched, which keeps negative amounts clean."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def append_row(csv_path: Path, columns: list[str], row: dict[str, Any]) -> None:
     csv_path.parent.mkdir(parents=True, exist_ok=True)
     new_file = not csv_path.exists() or csv_path.stat().st_size == 0
@@ -46,4 +70,4 @@ def append_row(csv_path: Path, columns: list[str], row: dict[str, Any]) -> None:
         writer = csv.DictWriter(f, fieldnames=columns, quoting=csv.QUOTE_MINIMAL)
         if new_file:
             writer.writeheader()
-        writer.writerow({k: ("" if v is None else v) for k, v in row.items()})
+        writer.writerow({k: ("" if v is None else _defuse(v)) for k, v in row.items()})
