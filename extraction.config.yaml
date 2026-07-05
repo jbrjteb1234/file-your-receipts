@@ -1,0 +1,47 @@
+# extraction.config.yaml — the ONE file that defines what the pipeline
+# extracts. Edit fields, categories, or formats here; no code changes needed.
+# Column order in output/records.csv follows the field order below.
+
+business_context: >
+  The documents belong to a small UK business. Amounts are usually GBP.
+  "VAT" means UK value-added tax, most commonly 20%. Documents are
+  supplier invoices, shop receipts, and payment confirmations.
+
+fields:
+  vendor:
+    type: string
+    description: Trading name of the supplier, exactly as shown on the document.
+  date:
+    type: date
+    description: The document's issue date (the transaction date, not a due date).
+  amount:
+    type: number
+    description: Total amount payable, including VAT.
+  vat:
+    type: number
+    description: >
+      VAT amount if shown separately. Use 0 only when the document explicitly
+      states zero VAT; use null when VAT is simply not shown.
+  category:
+    type: category
+    description: Best-fit spend category from the allowed list.
+  reference:
+    type: string
+    description: >
+      Invoice number, receipt number, or booking reference printed on the
+      document. Null if none is printed.
+
+categories:
+  - Travel
+  - Subsistence
+  - Office supplies
+  - Software & subscriptions
+  - Utilities
+  - Professional services
+  - Repairs & maintenance
+  - Marketing
+  - Other
+
+formats:
+  date: YYYY-MM-DD          # ISO 8601 — what lands in the CSV and filenames
+  amount_decimal_places: 2  # plain decimals, no currency symbols

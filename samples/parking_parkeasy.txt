@@ -1,0 +1,14 @@
+From: receipts@parkeasy.example.com
+Subject: Your ParkEasy parking receipt
+
+Thanks for parking with ParkEasy.
+
+Session reference: PE-88231
+Location: Castle Street Car Park, Guildford
+Date: 1 July 2026, 09:14 - 17:42
+Tariff: All day
+Amount charged: GBP 4.50 (includes VAT of GBP 0.75)
+Payment: Visa ending 4482
+
+ParkEasy Ltd - VAT GB 118 5523 90
+This is an automated receipt; replies are not monitored.

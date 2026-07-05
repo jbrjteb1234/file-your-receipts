@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+*.egg-info/
+
+# Working folders — everything in them is runtime data, never source
+inbox/*
+!inbox/.gitkeep
+output/
+archive/
+failed/
+logs/
