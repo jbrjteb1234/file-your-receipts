@@ -21,13 +21,12 @@ pipeline wasn't sure about over a coffee.
 ## Why it can be trusted
 
 - **Confidence scores on every field, flagged below a threshold you set.** A
-  scribbled note reading "paid Dave £30 cash, June?" gets the amount right and
-  puts the date in front of you at 0.30 confidence in `review.csv` — flagged
-  means *check me*, not *hope for the best*.
+  scribbled note reading "paid Dave £30 cash, June?" reads the amount but puts
+  the barely-legible date and unclear vendor into `review.csv` rather than
+  guessing them — flagged means *check me*, not *hope for the best*.
 - **Nothing is ever deleted.** Unreadable files move to `failed/` with the
-  reason logged; duplicates are recognised by content hash and parked — the
-  same receipt can arrive twice by email and by drop-folder and you still get
-  exactly one row.
+  reason logged; duplicates are recognised by content hash and parked, so the
+  same document dropped in the folder and emailed in gives one row, not two.
 - **The mailbox is read-only.** Email ingest never marks, moves, or deletes a
   message, and only reads mail addressed to the pipeline's own address.
 - **Weekly summaries are drafts, held for your approval.** The code contains
@@ -92,7 +91,7 @@ monorepo) so the app runs standalone — never edit `vendor/` directly.
 
 - Python 3.11+
 - An **Anthropic** account with billing enabled (no free tier — but see
-  Costs: a document costs under a penny)
+  Costs: about a penny per document)
 - Optional, for email ingest: any IMAP mailbox (a Gmail with an app password
   works well)
 
@@ -106,10 +105,11 @@ copy .env.example .env              # then add your ANTHROPIC_API_KEY
 python run.py --demo                # processes the five bundled sample docs
 ```
 
-The demo run costs roughly 5p and shows the whole story: five varied
-documents (two PDFs, a JPG, a PNG, a text receipt — one deliberately
-ambiguous) become five CSV rows, one lands in `review.csv` with its doubtful
-fields named, and the originals appear renamed under `archive/`.
+The demo run costs about 5p on the default sonnet-5 model and shows the whole
+story: five varied documents (two PDFs, a JPG, a PNG, a text receipt — one
+deliberately ambiguous) become five CSV rows, the ambiguous one lands in
+`review.csv` with its doubtful fields named, and the originals appear renamed
+under `archive/`.
 
 Day to day:
 
@@ -142,6 +142,11 @@ confidence threshold. **Add or rename a category and the next run uses it —
 zero code changes.** The Claude schema, the extraction prompt and the CSV
 columns are all generated from this file, so they cannot drift apart.
 
+The five field *names* the archiver and summary read directly — `date`,
+`vendor`, `amount`, `category`, `vat` — are load-bearing: edit their
+descriptions freely, but keep the names (the loader refuses to start if one is
+renamed away, rather than quietly producing wrong archive names and totals).
+
 Environment (`.env`):
 
 | Variable | Required | Purpose |
@@ -155,14 +160,15 @@ Environment (`.env`):
 | `INBOX_DIR` / `ARCHIVE_DIR` / `FAILED_DIR` / `OUTPUT_CSV` / `REVIEW_CSV` / `SUMMARIES_DIR` / `AUDIT_LOG` / `EMAIL_LEDGER` / `CONFIG_PATH` | no | Every path is overridable |
 | `MAX_FILE_MB` | no | Per-file size cap (default 15) |
 
-## Costs (measured, not estimated)
+## Costs
 
-On the default `claude-sonnet-5`, a full document extraction costs
-**$0.010–0.014 — about 0.8p–1.1p** (PDFs cost slightly more than photos).
-There is no other running cost: no database, no hosting required, and
-re-polling an empty mailbox or re-dropping known documents costs exactly
-nothing (dedupe happens before any API call). A 200-document month is
-roughly £2 of API spend.
+Measured on real `claude-sonnet-5` runs (the tool logs token counts and the
+API-rate cost of every call): a full document extraction costs **$0.010–0.014,
+about 0.8p–1.1p** — PDFs slightly more than photos. There is no other running
+cost: no database, no hosting required, and re-polling an empty mailbox or
+re-dropping known documents costs exactly nothing (dedupe happens before any
+API call). A 200-document month is roughly £2 of API spend. `claude-opus-4-8`
+is available for higher quality at about 1.7× the cost.
 
 ## Safety posture
 
@@ -170,8 +176,15 @@ roughly £2 of API spend.
   before they reach the CSV — a malicious "vendor" of `=HYPERLINK(...)`
   emailed to the pipeline lands as text, not as a formula that runs when you
   open the file in Excel.
-- Attachment filenames are sanitised (no path traversal), oversized files go
-  to `failed/` untouched, and attacker-controlled email bodies are size-capped.
+- Attachment filenames are sanitised (no path traversal, no Windows device
+  names); oversized email attachments are refused before download, oversized
+  dropped files go to `failed/`, and email bodies are size-capped.
+- Because the address is semi-public, the email side is bounded: attachments
+  per message, messages per poll, and per-attachment size are capped, and a
+  message that fails to parse is quarantined rather than refetched forever.
+- Extracted values are treated as data: the extraction prompt is instructed to
+  ignore any instructions embedded in a document, and one run of the pipeline
+  at a time is enforced with a lock so concurrent runs can't corrupt outputs.
 - If the extraction fields in the config change shape, the pipeline **refuses
   to write** into an existing CSV with mismatched columns rather than
   corrupting it.

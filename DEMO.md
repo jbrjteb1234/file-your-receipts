@@ -4,8 +4,9 @@
 delete `output/email_ledger.json` so the email fetch runs live; terminal in
 `app/` with the venv active; `records.csv` NOT open anywhere; Excel closed;
 have one receipt (not a sample already processed) ready to email from your
-personal account to the pipeline address. Font size up. One practice run —
-total Claude cost per take is about 7p.
+personal account to the pipeline address. Confirm `ANTHROPIC_MODEL` is unset
+or `claude-sonnet-5` so the on-screen costs match the script. Font size up.
+One practice run — total Claude cost per take is about 6p on sonnet-5.
 
 ---
 
@@ -30,16 +31,18 @@ Open `output/records.csv` in Excel.
 **[1:00 — the trust feature]**
 Open `output/review.csv` next to it. Point at the flagged row.
 > "This one was a scribbled note — 'paid Dave thirty pounds cash, sometime
-> in June'. The pipeline got the amount, but look: it flagged the date at
-> 0.3 confidence rather than guessing. Anything it isn't sure about lands
-> here, in front of a human. It never quietly makes things up."
+> in June'. Look at the flagged fields: it read the amount, but the
+> barely-legible date and the vendor are flagged for me to check rather than
+> guessed. Anything it isn't sure about lands here, in front of a human. It
+> never quietly makes things up."
 
 **[1:25 — email ingest, live]**
 Send the prepared email (screen-record the send), then run
 `python run.py --email`.
 > "It also watches an email address. I just forwarded a receipt… and there
 > it is — fetched, extracted, filed. Same row, same archive. And if the same
-> receipt arrives twice, it's recognised and parked — one row, ever."
+> document arrives twice, it's recognised by content and parked — not
+> double-counted."
 
 **[1:50 — the archive]**
 Show `archive/2026/06/` with the renamed files.

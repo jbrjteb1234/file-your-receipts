@@ -12,6 +12,14 @@ from pathlib import Path
 from typing import Any
 
 
+class ColumnsChangedError(RuntimeError):
+    """A CSV's header no longer matches the config's columns."""
+
+
+class OutputLockedError(RuntimeError):
+    """An output CSV cannot be written (most often: open in Excel)."""
+
+
 def sha256_of(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
@@ -31,7 +39,7 @@ def load_ledger(csv_path: Path, columns: list[str]) -> set[str]:
         if reader.fieldnames is None:  # empty file
             return set()
         if list(reader.fieldnames) != columns:
-            raise SystemExit(
+            raise ColumnsChangedError(
                 f"{csv_path} has columns {reader.fieldnames} but the current "
                 f"config expects {columns}. The extraction fields have changed "
                 "- move or rename the old CSV, then re-run."
@@ -46,10 +54,27 @@ def check_header(csv_path: Path, columns: list[str], what: str) -> None:
     with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
         fieldnames = csv.DictReader(f).fieldnames
     if fieldnames is not None and list(fieldnames) != columns:
-        raise SystemExit(
+        raise ColumnsChangedError(
             f"{csv_path} ({what}) has columns {fieldnames} but the current "
             f"config expects {columns}. The extraction fields have changed "
             "- move or rename the old CSV, then re-run."
+        )
+
+
+def assert_writable(csv_path: Path, what: str) -> None:
+    """Pre-flight: fail loudly BEFORE any paid extraction if the output CSV
+    can't be written — most often because it is open in Excel, which holds a
+    write lock. Without this the pipeline would pay Claude, then be unable to
+    record the result, and (under --watch) re-bill the same file every cycle.
+    Opening in append mode never truncates, so an existing CSV is untouched."""
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with csv_path.open("a", encoding="utf-8"):
+            pass
+    except OSError as err:
+        raise OutputLockedError(
+            f"cannot write {csv_path} ({what}) — is it open in Excel? "
+            f"Close it and the file will be processed on the next pass. [{err}]"
         )
 
 

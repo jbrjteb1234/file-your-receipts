@@ -81,9 +81,43 @@ def _money(value: Decimal) -> str:
 
 def _parse_amount(raw: str) -> Decimal | None:
     try:
-        return Decimal(raw)
+        value = Decimal(raw)
     except (InvalidOperation, ValueError):
         return None
+    return value if value.is_finite() else None  # never let NaN/Inf into totals
+
+
+def _clean_reason(reason: str) -> str:
+    """Turn an internal failure reason into a plain-English line safe to paste
+    into a client email — the raw detail (API JSON etc.) stays in the audit log."""
+    reason = " ".join(str(reason).split())  # collapse newlines/whitespace
+    low = reason.lower()
+    if "unsupported file type" in low:
+        return "unsupported file type"
+    if "not recognised" in low:
+        return "not recognised as an invoice or receipt"
+    if "exceeds" in low or "too large" in low:
+        return "file too large"
+    if "extraction failed" in low:
+        return "could not be read (extraction error)"
+    return reason[:80]
+
+
+def _low_confidence_fields(cfg: ExtractionConfig, row: dict) -> list[str]:
+    """Which fields in a records.csv row fall below the review threshold —
+    computed from the row's own *_confidence columns, so the summary is
+    authoritative and does not depend on the mutable review.csv."""
+    low = []
+    for f in cfg.fields:
+        raw = row.get(f"{f.name}_confidence")
+        if raw in (None, ""):
+            continue
+        try:
+            if float(raw) < cfg.confidence_threshold:
+                low.append(f.name)
+        except ValueError:
+            continue
+    return low
 
 
 def write_draft(cfg: ExtractionConfig, week_spec: str | None) -> Path:
@@ -92,8 +126,11 @@ def write_draft(cfg: ExtractionConfig, week_spec: str | None) -> Path:
     week_label = f"{year}-W{week:02}"
 
     rows = _rows_in_week(settings.output_csv(), start, end)
-    flagged = _rows_in_week(settings.review_csv(), start, end)
     failures = _failures_in_week(start, end)
+    # Flags come from records.csv's own confidences (the source of truth), not
+    # from review.csv which a user might clear as part of their workflow.
+    flagged = [(r, _low_confidence_fields(cfg, r)) for r in rows]
+    flagged = [(r, low) for r, low in flagged if low]
 
     by_category: dict[str, dict] = {}
     grand_total = Decimal("0")
@@ -128,8 +165,9 @@ def write_draft(cfg: ExtractionConfig, week_spec: str | None) -> Path:
     ]
     if uncounted:
         lines.append(
-            f"{uncounted} document(s) had no readable amount and are excluded "
-            "from the totals — see the review sheet."
+            f"{uncounted} document(s) showed no amount and are excluded from "
+            "the totals (any whose amount was uncertain are listed under "
+            "\"Needs your review\" below)."
         )
     lines += ["", "## Totals by category", "", "| Category | Documents | Total |", "|---|---|---|"]
     for category in sorted(by_category, key=lambda c: by_category[c]["total"], reverse=True):
@@ -140,8 +178,8 @@ def write_draft(cfg: ExtractionConfig, week_spec: str | None) -> Path:
 
     lines += ["", f"## Needs your review ({len(flagged)})", ""]
     if flagged:
-        for row in flagged:
-            fields = (row.get("flagged_fields") or "").replace(";", ", ")
+        for row, low in flagged:
+            fields = ", ".join(low)
             lines.append(
                 f"- `{row.get('source_file')}` — low confidence on: {fields} "
                 f"(archived as `{row.get('archived_as')}`)"
@@ -157,10 +195,7 @@ def write_draft(cfg: ExtractionConfig, week_spec: str | None) -> Path:
     lines += ["", f"## Failed documents ({len(failures)})", ""]
     if failures:
         for event in failures:
-            reason = str(event.get("reason", ""))
-            if len(reason) > 120:  # full detail stays in the audit log
-                reason = reason[:117] + "..."
-            lines.append(f"- `{event.get('file')}` — {reason} (in failed/)")
+            lines.append(f"- `{event.get('file')}` — {_clean_reason(event.get('reason', ''))} (in failed/)")
     else:
         lines.append("None.")
 
@@ -168,8 +203,8 @@ def write_draft(cfg: ExtractionConfig, week_spec: str | None) -> Path:
     lines += [
         "",
         "---",
-        f"*Generated {generated} by the document pipeline from records.csv. "
-        "Check the review items before sending this on.*",
+        f"*Generated {generated} from records.csv; documents are grouped by the "
+        "date each was processed. Check the review items before sending this on.*",
         "",
     ]
 

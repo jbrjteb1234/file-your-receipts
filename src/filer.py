@@ -13,11 +13,22 @@ from pathlib import Path
 from typing import Any
 
 _SANITISE = re.compile(r"[^A-Za-z0-9]+")
+# Windows resolves these basenames to devices regardless of extension, so a
+# file called NUL.pdf would silently write to the null device. Prefix them.
+_RESERVED = {
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
 
 
 def sanitise(text: str, fallback: str, max_len: int = 40) -> str:
     cleaned = _SANITISE.sub("-", text).strip("-")[:max_len].strip("-")
-    return cleaned or fallback
+    if not cleaned:
+        return fallback
+    if cleaned.upper() in _RESERVED:
+        return f"_{cleaned}"
+    return cleaned
 
 
 def archive_name(values: dict[str, Any], ext: str) -> str:

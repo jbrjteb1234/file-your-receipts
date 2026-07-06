@@ -11,7 +11,7 @@ import argparse
 import shutil
 import sys
 
-from src import extraction_config, settings, summary
+from src import csv_out, extraction_config, locking, settings, summary
 from src.pipeline import run_once
 
 
@@ -71,21 +71,29 @@ def main() -> int:
         print(f"Copied samples into {inbox}")
 
     def one_pass(pass_cfg, settle: float = 0.0) -> dict:
-        if args.email:
-            from src.mailbox import fetch_new_mail
-            fetched = fetch_new_mail()
-            if fetched:
-                print(f"Fetched {fetched} document(s) from the mailbox.")
-        return run_once(pass_cfg, settle_seconds=settle)
+        # One lock covers the whole pass (mailbox fetch + processing) so a
+        # second run can't double-spend or race the archive moves.
+        with locking.single_instance(settings.lock_file()):
+            if args.email:
+                from src.mailbox import fetch_new_mail
+                fetched = fetch_new_mail()
+                if fetched:
+                    print(f"Fetched {fetched} document(s) from the mailbox.")
+            return run_once(pass_cfg, settle_seconds=settle)
 
     if args.watch is None:
         try:
             s = one_pass(cfg)
-        except Exception as err:
-            print(f"Mailbox poll failed: {err}", file=sys.stderr)
+        except (locking.AlreadyRunning, csv_out.ColumnsChangedError) as err:
+            print(str(err), file=sys.stderr)
             return 1
+        except Exception as err:
+            stage = "Mailbox poll or processing" if args.email else "Processing"
+            print(f"{stage} failed: {err}", file=sys.stderr)
+            return 1
+        errors = f", {s['errors']} left for next pass" if s["errors"] else ""
         print(f"Done: {s['processed']} processed ({s['flagged']} flagged for review), "
-              f"{s['duplicates']} duplicate(s) parked, {s['failed']} failed. "
+              f"{s['duplicates']} duplicate(s) parked, {s['failed']} failed{errors}. "
               f"Claude cost ${s['cost_usd']:.4f}.")
         return 0
 
@@ -100,7 +108,9 @@ def main() -> int:
                     cfg = fresh
                 one_pass(cfg, settle=2.0)
             except Exception as err:
-                # a flaky mailbox/network pass must not kill the watcher
+                # Any pass failure (flaky mailbox, locked CSV, a config change
+                # that no longer matches the CSV) is logged and retried next
+                # cycle — it must never kill an unattended watcher.
                 print(f"Pass failed ({err}); retrying next cycle.", file=sys.stderr)
             time.sleep(interval)
     except KeyboardInterrupt:

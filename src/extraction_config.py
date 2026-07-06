@@ -1,8 +1,10 @@
 """Loads extraction.config.yaml and turns it into everything the pipeline
 needs: the JSON schema Claude must fill, the prompt text describing the
-fields, and the CSV column order. The YAML is the single source of truth —
-adding or renaming a category (or even a whole string/number field) requires
-zero code changes.
+fields, and the CSV column order. The YAML is the single source of truth for
+categories, field descriptions and formats — adding or renaming a CATEGORY
+requires zero code changes. The five field NAMES the rest of the pipeline
+reads by name (see CODE_REQUIRED_FIELDS) are load-bearing and validated on
+load; their descriptions are freely editable but the names must stay.
 """
 
 from dataclasses import dataclass, field
@@ -12,6 +14,10 @@ from typing import Any
 import yaml
 
 FIELD_TYPES = ("string", "number", "date", "category")
+# Field names the archive-namer and the weekly summary look up directly. If
+# one of these is renamed/removed, extraction and the CSV still work but
+# archive names and summary totals silently go wrong — so we refuse to load.
+CODE_REQUIRED_FIELDS = ("date", "vendor", "amount", "category", "vat")
 
 
 @dataclass
@@ -46,6 +52,15 @@ def load(path: Path) -> ExtractionConfig:
             )
         fields.append(
             FieldSpec(name=name, type=ftype, description=(spec or {}).get("description", ""))
+        )
+
+    names = {f.name for f in fields}
+    missing_core = [n for n in CODE_REQUIRED_FIELDS if n not in names]
+    if missing_core:
+        raise ValueError(
+            f"{path}: the pipeline reads these field names directly and they "
+            f"cannot be renamed or removed: {', '.join(missing_core)}. "
+            "Edit their descriptions or the category list freely, but keep the names."
         )
 
     categories = [str(c) for c in raw.get("categories", [])]

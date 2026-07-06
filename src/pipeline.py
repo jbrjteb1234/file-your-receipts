@@ -22,13 +22,22 @@ def run_once(cfg: ExtractionConfig, settle_seconds: float = 0.0) -> dict:
         settings.review_csv(), extraction_config.review_columns(cfg), "review sheet"
     )
 
-    summary = {"processed": 0, "failed": 0, "duplicates": 0, "flagged": 0, "cost_usd": 0.0}
+    summary = {"processed": 0, "failed": 0, "duplicates": 0, "flagged": 0,
+               "errors": 0, "cost_usd": 0.0}
     for path in sorted(inbox.iterdir()):
         if path.is_dir() or path.name.startswith(".") or path.name == ".gitkeep":
             continue
         if settle_seconds and time.time() - path.stat().st_mtime < settle_seconds:
             continue  # possibly still being copied in; next poll gets it
-        outcome_key, cost, flagged = _process_file(path, cfg, columns, ledger)
+        try:
+            outcome_key, cost, flagged = _process_file(path, cfg, columns, ledger)
+        except Exception as err:
+            # Environmental failure (locked output CSV, disk, unexpected) — as
+            # promised in the docstring, log it and carry on. The file is left
+            # untouched in inbox/ for the next pass (NOT billed as a bad doc).
+            audit_error("file_pass_error", file=path.name, error=str(err))
+            summary["errors"] += 1
+            continue
         summary[outcome_key] += 1
         summary["flagged"] += 1 if flagged else 0
         summary["cost_usd"] += cost or 0.0
@@ -57,6 +66,13 @@ def _process_file(
         dest = filer.move(path, settings.archive_dir() / "duplicates")
         audit("duplicate_skipped", file=path.name, sha256=sha256, parked_at=str(dest))
         return "duplicates", None, False
+
+    # Pre-flight the outputs BEFORE spending on extraction: if records.csv or
+    # review.csv is locked (open in Excel) this raises OutputLockedError, the
+    # loop leaves the file in inbox/, and no Claude call is made. Without this
+    # the watcher would pay for extraction then fail to write, every cycle.
+    csv_out.assert_writable(settings.output_csv(), "records.csv")
+    csv_out.assert_writable(settings.review_csv(), "review.csv")
 
     try:
         extraction = extractor.extract(path, cfg)
@@ -88,16 +104,21 @@ def _process_file(
         sha256=sha256,
         processed_at=datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
     )
-    csv_out.append_row(settings.output_csv(), columns, row)
-    ledger.add(sha256)
-    audit("row_written", file=path.name, sha256=sha256)
-
-    # Confidence flags: any field the model was not sure about goes in front
-    # of a human via the review sheet. The row still lands in records.csv —
-    # flagged means "check me", not "hide me".
     flagged = [
         n for n, c in extraction.confidences.items() if c < cfg.confidence_threshold
     ]
+
+    # Order matters for crash-safety (no transactions on a filesystem):
+    #   1. archive the original FIRST, so a crash can never leave a records.csv
+    #      row pointing at a file still in inbox/ that the next pass misfiles
+    #      as a duplicate;
+    #   2. write the review flag BEFORE the records row, so a low-confidence
+    #      row is never in the books WITHOUT also being in the review sheet
+    #      ("flags never silently guess"); the reverse gap (review entry with
+    #      no records row) is caught on the next pass and is fail-safe.
+    shutil.move(str(path), str(dest))
+    audit("archived", file=path.name, archived_as=row["archived_as"])
+
     if flagged:
         review_row = dict(row, flagged_fields=";".join(flagged))
         csv_out.append_row(
@@ -108,8 +129,9 @@ def _process_file(
             flagged_fields=flagged, threshold=cfg.confidence_threshold,
         )
 
-    shutil.move(str(path), str(dest))
-    audit("archived", file=path.name, archived_as=row["archived_as"])
+    csv_out.append_row(settings.output_csv(), columns, row)
+    ledger.add(sha256)
+    audit("row_written", file=path.name, sha256=sha256)
     return "processed", extraction.cost_usd, bool(flagged)
 
 

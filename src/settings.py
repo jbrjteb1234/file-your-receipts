@@ -14,6 +14,11 @@ APP_DIR = Path(__file__).resolve().parents[1]
 
 load_dotenv(APP_DIR / ".env")
 
+# The shared kit wrapper falls back to opus if ANTHROPIC_MODEL is unset. P3's
+# documented (and costed) default is sonnet-5, so make that true even when a
+# user sets only ANTHROPIC_API_KEY. An explicit ANTHROPIC_MODEL still wins.
+os.environ.setdefault("ANTHROPIC_MODEL", "claude-sonnet-5")
+
 
 def _path(env_name: str, default: str) -> Path:
     raw = os.environ.get(env_name, default)
@@ -61,8 +66,20 @@ def email_ledger() -> Path:
     return _path("EMAIL_LEDGER", "output/email_ledger.json")
 
 
+def lock_file() -> Path:
+    return _path("LOCK_FILE", "output/.pipeline.lock")
+
+
 def max_file_mb() -> float:
     return float(os.environ.get("MAX_FILE_MB", "15"))
+
+
+def max_messages_per_poll() -> int:
+    return int(os.environ.get("MAX_MESSAGES_PER_POLL", "50"))
+
+
+def max_attachments_per_email() -> int:
+    return int(os.environ.get("MAX_ATTACHMENTS_PER_EMAIL", "20"))
 
 
 def imap_host() -> str:
