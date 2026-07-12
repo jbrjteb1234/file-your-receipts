@@ -3,6 +3,8 @@
 **Invoices and receipts in — clean spreadsheet rows and a tidy archive out.
 No retyping.**
 
+**Watch it work (2½ minutes):** [Loom demo](https://www.loom.com/share/664348928f79483c8de0704a89fe82d5)
+
 Every month-end, someone loses a day retyping receipts: photos of invoices on
 WhatsApp, PDFs buried in an inbox, a shoebox of till receipts. This pipeline
 takes each document — PDF, photo (JPG/PNG), or plain text — reads it with
@@ -204,6 +206,4 @@ is available for higher quality at about 1.7× the cost.
   schema, CSV export, archive tidying. Delivered in a week.
 - **Standard — £1,000:** both ingest channels, a custom-categories workshop,
   the confidence review sheet, weekly summary drafts.
-- **Retainer — £100–£300/mo** (volume-based): monitoring, schema tweaks, a
-  monthly accuracy check.
-- Add-on (priced separately): direct Xero/QuickBooks push.
+- **Retainer — £100–£300/mo** (volume-based): monitor

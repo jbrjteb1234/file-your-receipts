@@ -1,5 +1,7 @@
 # DEMO.md — Loom script (target 2m20s)
 
+**Recorded 2026-07-12:** https://www.loom.com/share/664348928f79483c8de0704a89fe82d5
+
 **Setup before recording:** empty `inbox/`, `output/`, `archive/`, `failed/`;
 delete `output/email_ledger.json` so the email fetch runs live; terminal in
 `app/` with the venv active; `records.csv` NOT open anywhere; Excel closed;
@@ -56,5 +58,4 @@ Run `python run.py --summary`, open the draft.
 > it's held for approval. This system sends nothing on its own."
 
 **[2:15 — close]**
-> "Fixed price, delivered in a week, runs on your machine with your data.
-> If your receipts live in a shoebox or an inbox — this is the fix."
+> "Fixed price, delivered in a week, runs on your machine w
