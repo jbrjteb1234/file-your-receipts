@@ -58,4 +58,5 @@ Run `python run.py --summary`, open the draft.
 > it's held for approval. This system sends nothing on its own."
 
 **[2:15 — close]**
-> "Fixed price, delivered in a week, runs on your machine w
+> "Fixed price, delivered in a week, runs on your machine with your data.
+> If your receipts live in a shoebox or an inbox — this is the fix."
